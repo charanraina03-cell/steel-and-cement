@@ -1,0 +1,13 @@
+{
+  "name": "steel-cement-dms-workspace",
+  "private": true,
+  "version": "1.0.0",
+  "scripts": {
+    "test": "npm --prefix backend run test",
+    "test:unit": "npm --prefix backend run test:unit",
+    "test:api": "npm --prefix backend run test:api",
+    "test:regression": "npm --prefix backend run test:regression",
+    "test:e2e": "npm --prefix frontend run test:e2e",
+    "test:report": "npm --prefix frontend run test:report"
+  }
+}
