@@ -40,6 +40,7 @@ router.get(
        LEFT JOIN suppliers s ON s.id = p.supplier_id
        LEFT JOIN invoices inv ON inv.id = p.invoice_id
        LEFT JOIN purchases pur ON pur.id = p.purchase_id
+       LEFT JOIN users u ON u.id = p.recorded_by
        WHERE ${where.join(' AND ')}
        ORDER BY p.payment_date DESC, p.created_at DESC`,
       params
