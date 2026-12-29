@@ -9,6 +9,7 @@ function translateSqlToPg(sql) {
     .replace(/`([^`]+)`/g, '"$1"')
     .replace(/\bCURDATE\(\)/gi, 'CURRENT_DATE')
     .replace(/\bLIKE\b/g, 'ILIKE')
+    .replace(/DATE_ADD\(\s*CURRENT_DATE\s*,\s*INTERVAL\s+(\d+)\s+DAY\s*\)/gi, "(CURRENT_DATE + INTERVAL '$1 days')")
     .replace(/DATE_SUB\(\s*CURRENT_DATE\s*,\s*INTERVAL\s+(\d+)\s+DAY\s*\)/gi, "(CURRENT_DATE - INTERVAL '$1 days')")
     .replace(/DATE_SUB\(\s*CURRENT_DATE\s*,\s*INTERVAL\s+([^\s)]+)\s+MONTH\s*\)/gi, "(CURRENT_DATE - ($1 || ' months')::interval)")
     .replace(/DATE_FORMAT\(([^,]+),\s*'%Y-%m-%d'\)/gi, "TO_CHAR($1, 'YYYY-MM-DD')")
