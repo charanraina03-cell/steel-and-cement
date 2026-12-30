@@ -1,10 +1,11 @@
 import { useCallback, useEffect, useState } from 'react';
-import { Plus, FileText, Eye, Trash2, Search } from 'lucide-react';
+import { Plus, FileText, Eye, Trash2, Search, CheckCircle2, X } from 'lucide-react';
 import api, { getErrorMessage } from '../../api/client';
 import { formatCurrency, formatDate } from '../../utils/format';
 import PageHeader from '../../components/ui/PageHeader';
 import Badge from '../../components/ui/Badge';
 import Modal from '../../components/ui/Modal';
+import ConfirmDialog from '../../components/ui/ConfirmDialog';
 import Spinner from '../../components/ui/Spinner';
 import { useToast } from '../../context/ToastContext';
 
@@ -23,6 +24,9 @@ export default function SalesOrdersPage() {
   const [notes, setNotes] = useState('');
   const [items, setItems] = useState([{ product_id: '', quantity: 1, unit_price: 0, gst_percent: 18 }]);
   const [saving, setSaving] = useState(false);
+  const [confirmTarget, setConfirmTarget] = useState(null);
+  const [confirming, setConfirming] = useState(false);
+  const [confirmedBanner, setConfirmedBanner] = useState(null);
 
   const [detail, setDetail] = useState(null);
 
@@ -98,12 +102,29 @@ export default function SalesOrdersPage() {
 
   const handleStatusChange = async (orderId, status) => {
     try {
-      await api.patch(`/orders/${orderId}/status`, { status });
-      showToast(`Order marked as ${status}`);
+      const res = await api.patch(`/orders/${orderId}/status`, { status });
+      const orderNum = res.data?.data?.order_number || `#${orderId}`;
+      if (status === 'confirmed') {
+        setConfirmedBanner(`Order ${orderNum} confirmed! Confirmation notification sent to customer & staff.`);
+        showToast(`Order ${orderNum} confirmed & notification sent!`);
+      } else {
+        showToast(`Order marked as ${status}`);
+      }
       window.dispatchEvent(new Event('dms:notifications-updated'));
       load();
     } catch (err) {
       showToast(getErrorMessage(err, 'Status update failed'), 'error');
+    }
+  };
+
+  const handleConfirmOrder = async () => {
+    if (!confirmTarget) return;
+    setConfirming(true);
+    try {
+      await handleStatusChange(confirmTarget.id, 'confirmed');
+      setConfirmTarget(null);
+    } finally {
+      setConfirming(false);
     }
   };
 
@@ -138,6 +159,18 @@ export default function SalesOrdersPage() {
           </button>
         }
       />
+
+      {confirmedBanner && (
+        <div className="bg-emerald-50 border border-emerald-200 text-emerald-900 rounded-2xl px-4 py-3 flex items-center justify-between gap-3">
+          <div className="flex items-center gap-2.5 text-sm font-medium">
+            <CheckCircle2 className="w-5 h-5 text-emerald-600 shrink-0" />
+            <span>{confirmedBanner}</span>
+          </div>
+          <button onClick={() => setConfirmedBanner(null)} className="text-emerald-600 hover:text-emerald-800 p-1">
+            <X className="w-4 h-4" />
+          </button>
+        </div>
+      )}
 
       <div className="bg-white rounded-2xl border border-slate-200 p-4 flex flex-col sm:flex-row gap-3">
         <div className="relative flex-1">
@@ -209,7 +242,16 @@ export default function SalesOrdersPage() {
                         '—'
                       )}
                     </td>
-                    <td className="px-4 py-3 text-right">
+                    <td className="px-4 py-3 text-right space-x-1">
+                      {ord.status === 'pending' && (
+                        <button
+                          onClick={() => setConfirmTarget(ord)}
+                          className="inline-flex items-center gap-1 px-2.5 py-1 text-xs font-semibold bg-emerald-50 text-emerald-700 hover:bg-emerald-100 rounded-lg border border-emerald-200"
+                        >
+                          <CheckCircle2 className="w-3.5 h-3.5" />
+                          Confirm Order
+                        </button>
+                      )}
                       <button onClick={() => openDetail(ord.id)} className="p-1.5 text-slate-500 hover:bg-slate-100 rounded-lg"><Eye className="w-4 h-4" /></button>
                     </td>
                   </tr>
@@ -310,6 +352,16 @@ export default function SalesOrdersPage() {
           </div>
         )}
       </Modal>
+      <ConfirmDialog
+        open={Boolean(confirmTarget)}
+        onClose={() => setConfirmTarget(null)}
+        onConfirm={handleConfirmOrder}
+        loading={confirming}
+        danger={false}
+        title="Confirm Sales Order"
+        message={`Confirm order ${confirmTarget?.order_number} for ${confirmTarget?.company_name || confirmTarget?.customer_name}? A confirmation notification will be sent immediately.`}
+        confirmText="Confirm Order"
+      />
     </div>
   );
 }

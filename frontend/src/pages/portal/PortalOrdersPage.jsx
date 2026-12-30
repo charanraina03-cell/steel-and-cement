@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { Truck } from 'lucide-react';
+import { Truck, CheckCircle2 } from 'lucide-react';
 import api, { getErrorMessage } from '../../api/client';
 import { formatCurrency, formatDate } from '../../utils/format';
 import Badge from '../../components/ui/Badge';
@@ -43,6 +43,13 @@ export default function PortalOrdersPage() {
               )}
             </div>
           </div>
+
+          {['confirmed', 'processing', 'dispatched', 'delivered'].includes(ord.status) && (
+            <div className="flex items-center gap-2 px-3 py-2 rounded-xl bg-emerald-50 border border-emerald-200 text-emerald-800 text-xs font-medium">
+              <CheckCircle2 className="w-4 h-4 text-emerald-600 shrink-0" />
+              <span>Order Confirmed — Your order {ord.order_number} is confirmed ({ord.status}).</span>
+            </div>
+          )}
 
           <div className="space-y-1.5 text-xs">
             {ord.items?.map((item) => (
