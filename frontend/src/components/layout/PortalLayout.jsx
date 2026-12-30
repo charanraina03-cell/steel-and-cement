@@ -64,7 +64,7 @@ export default function PortalLayout() {
 
   const handleLogout = () => {
     logout();
-    navigate('/login');
+    navigate('/portal/login');
   };
 
   return (
@@ -193,7 +193,7 @@ export default function PortalLayout() {
               </div>
             ) : (
               <NavLink
-                to="/login"
+                to="/portal/login"
                 className="px-4 py-2 rounded-xl bg-blue-600 hover:bg-blue-700 text-sm font-semibold"
               >
                 Sign In

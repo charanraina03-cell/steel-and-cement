@@ -14,7 +14,8 @@ export default function ProtectedRoute({ children, allowedRoles, requiredPermiss
   }
 
   if (!user) {
-    return <Navigate to="/login" replace />;
+    const isCustomerOnly = allowedRoles && allowedRoles.length === 1 && allowedRoles[0] === 'customer';
+    return <Navigate to={isCustomerOnly ? '/portal/login' : '/admin/login'} replace />;
   }
 
   if (user.role === 'super_admin') {

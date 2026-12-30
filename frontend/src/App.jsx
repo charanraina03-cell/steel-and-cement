@@ -43,8 +43,10 @@ export default function App() {
         <CartProvider>
           <BrowserRouter>
             <Routes>
-              <Route path="/" element={<Navigate to="/login" replace />} />
-              <Route path="/login" element={<LoginPage />} />
+              <Route path="/" element={<Navigate to="/portal/login" replace />} />
+              <Route path="/login" element={<LoginPage portalType="customer" />} />
+              <Route path="/portal/login" element={<LoginPage portalType="customer" />} />
+              <Route path="/admin/login" element={<LoginPage portalType="admin" />} />
               <Route path="/register" element={<RegisterPage />} />
 
               {/* Admin ERP Routes */}
