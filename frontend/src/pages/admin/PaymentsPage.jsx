@@ -79,6 +79,7 @@ export default function PaymentsPage() {
     try {
       await api.patch(`/payments/${verifyTarget.id}/verify`);
       showToast(`Payment ${verifyTarget.receipt_number} confirmed & customer notified!`);
+      window.dispatchEvent(new Event('dms:notifications-updated'));
       setVerifyTarget(null);
       load();
     } catch (err) {

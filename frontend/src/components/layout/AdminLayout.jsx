@@ -139,8 +139,12 @@ export default function AdminLayout() {
         .catch(() => {});
     }
     loadNotifications();
-    const timer = setInterval(loadNotifications, 30000);
-    return () => clearInterval(timer);
+    window.addEventListener('dms:notifications-updated', loadNotifications);
+    const timer = setInterval(loadNotifications, 15000);
+    return () => {
+      clearInterval(timer);
+      window.removeEventListener('dms:notifications-updated', loadNotifications);
+    };
   }, [user?.id]);
 
   useEffect(() => {

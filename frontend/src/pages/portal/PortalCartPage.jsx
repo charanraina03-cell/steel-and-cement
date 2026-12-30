@@ -48,6 +48,7 @@ export default function PortalCartPage() {
         notes: notes || undefined,
       });
       clearCart();
+      window.dispatchEvent(new Event('dms:notifications-updated'));
       showToast('Order placed! Stock reserved.');
       navigate('/portal/orders');
     } catch (err) {

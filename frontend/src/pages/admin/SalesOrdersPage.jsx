@@ -86,6 +86,7 @@ export default function SalesOrdersPage() {
     try {
       await api.post('/orders', { customer_id: Number(customerId), items, delivery_address: deliveryAddress, notes });
       showToast('Sales order created & stock reserved');
+      window.dispatchEvent(new Event('dms:notifications-updated'));
       setCreateOpen(false);
       load();
     } catch (err) {
@@ -99,6 +100,7 @@ export default function SalesOrdersPage() {
     try {
       await api.patch(`/orders/${orderId}/status`, { status });
       showToast(`Order marked as ${status}`);
+      window.dispatchEvent(new Event('dms:notifications-updated'));
       load();
     } catch (err) {
       showToast(getErrorMessage(err, 'Status update failed'), 'error');

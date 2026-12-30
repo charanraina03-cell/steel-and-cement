@@ -45,6 +45,7 @@ export default function PortalInvoicesPage() {
         ...payForm,
       });
       showToast('Payment submitted! You will receive a confirmation notification once verified.');
+      window.dispatchEvent(new Event('dms:notifications-updated'));
       setPayInvoice(null);
       load();
     } catch (err) {

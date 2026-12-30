@@ -171,6 +171,28 @@ router.post(
         [ins.insertId, `TRK-${ins.insertId}${Math.floor(100 + Math.random() * 900)}`]
       );
 
+      await createNotification(conn, {
+        userId: null,
+        targetRole: 'staff',
+        type: 'order_confirmed',
+        title: `Order ${orderNumber} ${status === 'confirmed' ? 'Confirmed' : 'Created'}`,
+        message: `Sales order ${orderNumber} for ${cRows[0].company_name || cRows[0].name} (₹${grandTotal.toLocaleString('en-IN')}) is ${status}.`,
+        referenceType: 'sales_order',
+        referenceId: ins.insertId,
+      });
+
+      if (cRows[0].user_id) {
+        await createNotification(conn, {
+          userId: cRows[0].user_id,
+          targetRole: 'customer',
+          type: 'order_confirmed',
+          title: `Order ${orderNumber} ${status === 'confirmed' ? 'Confirmed' : 'Placed'}`,
+          message: `Your order ${orderNumber} for ₹${grandTotal.toLocaleString('en-IN')} has been ${status}.`,
+          referenceType: 'sales_order',
+          referenceId: ins.insertId,
+        });
+      }
+
       const [createdRows] = await conn.query('SELECT * FROM sales_orders WHERE id = ?', [ins.insertId]);
       return createdRows[0];
     });
@@ -248,13 +270,24 @@ router.patch(
 
       await conn.query('UPDATE sales_orders SET status = ? WHERE id = ?', [status, order.id]);
 
+      const label = status.charAt(0).toUpperCase() + status.slice(1);
+      await createNotification(conn, {
+        userId: null,
+        targetRole: 'staff',
+        type: 'order_status',
+        title: `Order ${order.order_number} ${label}`,
+        message: `Sales order ${order.order_number} status updated to "${status}".`,
+        referenceType: 'sales_order',
+        referenceId: order.id,
+      });
+
       const [custUsers] = await conn.query('SELECT user_id FROM customers WHERE id = ?', [order.customer_id]);
       if (custUsers[0]?.user_id) {
         await createNotification(conn, {
           userId: custUsers[0].user_id,
           targetRole: 'customer',
           type: 'order_status',
-          title: `Order ${order.order_number} ${status.charAt(0).toUpperCase() + status.slice(1)}`,
+          title: `Order ${order.order_number} ${label}`,
           message: `Your order ${order.order_number} status has been updated to "${status}".`,
           referenceType: 'sales_order',
           referenceId: order.id,
