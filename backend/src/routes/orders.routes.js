@@ -296,7 +296,10 @@ router.patch(
         referenceId: order.id,
       });
 
-      const [custUsers] = await conn.query('SELECT user_id, email, name FROM customers WHERE id = ?', [order.customer_id]);
+      const [custUsers] = await conn.query(
+        'SELECT c.user_id, COALESCE(c.email, u.email) AS email, c.name FROM customers c LEFT JOIN users u ON u.id = c.user_id WHERE c.id = ?',
+        [order.customer_id]
+      );
       if (custUsers[0]?.user_id) {
         await createNotification(conn, {
           userId: custUsers[0].user_id,
@@ -313,9 +316,10 @@ router.patch(
       return { order: resRows[0], customer: custUsers[0] || null };
     });
 
+    let emailResult = { sent: false, reason: 'no_recipient' };
     if (updated.customer?.email) {
       const label = status.charAt(0).toUpperCase() + status.slice(1);
-      sendConfirmationEmail({
+      emailResult = await sendConfirmationEmail({
         to: updated.customer.email,
         subject: `Order ${updated.order.order_number} ${label} — Apex Steel & Cement`,
         heading: `Order ${updated.order.order_number} ${label}`,
@@ -328,7 +332,10 @@ router.patch(
       });
     }
 
-    ok(res, updated.order, `Order status updated to ${status}`);
+    ok(res, updated.order, `Order status updated to ${status}`, 200, {
+      emailResult,
+      recipientEmail: updated.customer?.email || null,
+    });
   })
 );
 

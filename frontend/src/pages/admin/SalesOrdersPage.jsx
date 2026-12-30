@@ -104,9 +104,18 @@ export default function SalesOrdersPage() {
     try {
       const res = await api.patch(`/orders/${orderId}/status`, { status });
       const orderNum = res.data?.data?.order_number || `#${orderId}`;
+      const emailResult = res.data?.meta?.emailResult;
+      const recipientEmail = res.data?.meta?.recipientEmail;
       if (status === 'confirmed') {
-        setConfirmedBanner(`Order ${orderNum} confirmed! Confirmation notification sent to customer & staff.`);
-        showToast(`Order ${orderNum} confirmed & notification sent!`);
+        const emailNote = emailResult?.sent
+          ? ` Confirmation email sent to ${recipientEmail}.`
+          : emailResult?.reason === 'smtp_not_configured'
+            ? ' (Email not sent: SMTP_HOST/SMTP_USER/SMTP_PASS not set in Render Environment.)'
+            : emailResult?.reason === 'no_recipient'
+              ? ' (Email not sent: customer has no email address.)'
+              : ` (Email failed: ${emailResult?.reason || 'unknown error'})`;
+        setConfirmedBanner(`Order ${orderNum} confirmed!${emailNote}`);
+        showToast(emailResult?.sent ? `Order ${orderNum} confirmed & email sent!` : `Order ${orderNum} confirmed!`, emailResult?.sent ? 'success' : 'error');
       } else {
         showToast(`Order marked as ${status}`);
       }
