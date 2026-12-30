@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from 'react';
-import { Plus, FileText, Eye, Trash2, Search, CheckCircle2, X } from 'lucide-react';
+import { Plus, FileText, Eye, Trash2, Search, CheckCircle2, X, RefreshCw } from 'lucide-react';
 import api, { getErrorMessage } from '../../api/client';
 import { formatCurrency, formatDate } from '../../utils/format';
 import PageHeader from '../../components/ui/PageHeader';
@@ -30,8 +30,8 @@ export default function SalesOrdersPage() {
 
   const [detail, setDetail] = useState(null);
 
-  const load = useCallback(async () => {
-    setLoading(true);
+  const load = useCallback(async (silent = false) => {
+    if (!silent) setLoading(true);
     try {
       const [ordRes, custRes, prodRes] = await Promise.all([
         api.get('/orders', { params: { status: statusFilter || undefined, search: search || undefined } }),
@@ -42,14 +42,16 @@ export default function SalesOrdersPage() {
       setCustomers(custRes.data.data);
       setProducts(prodRes.data.data);
     } catch (err) {
-      showToast(getErrorMessage(err, 'Failed to load orders'), 'error');
+      if (!silent) showToast(getErrorMessage(err, 'Failed to load orders'), 'error');
     } finally {
-      setLoading(false);
+      if (!silent) setLoading(false);
     }
   }, [statusFilter, search, showToast]);
 
   useEffect(() => {
     load();
+    const timer = setInterval(() => load(true), 15000);
+    return () => clearInterval(timer);
   }, [load]);
 
   const openCreate = () => {
@@ -162,10 +164,16 @@ export default function SalesOrdersPage() {
         title="Sales Orders"
         subtitle="Manage customer orders, transactional stock reservations, status lifecycle, and GST invoicing"
         actions={
-          <button onClick={openCreate} className="inline-flex items-center gap-2 px-4 py-2.5 bg-navy-900 text-white text-sm font-semibold rounded-xl">
-            <Plus className="w-4 h-4" />
-            Create Sales Order
-          </button>
+          <div className="flex items-center gap-2">
+            <button onClick={() => load()} className="inline-flex items-center gap-1.5 px-3.5 py-2.5 bg-white border border-slate-200 hover:bg-slate-50 text-slate-700 text-sm font-medium rounded-xl">
+              <RefreshCw className="w-4 h-4" />
+              Refresh
+            </button>
+            <button onClick={openCreate} className="inline-flex items-center gap-2 px-4 py-2.5 bg-navy-900 text-white text-sm font-semibold rounded-xl">
+              <Plus className="w-4 h-4" />
+              Create Sales Order
+            </button>
+          </div>
         }
       />
 
