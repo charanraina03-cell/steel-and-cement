@@ -5,14 +5,6 @@ import { useAuth } from '../../context/AuthContext';
 import { useToast } from '../../context/ToastContext';
 import { getErrorMessage } from '../../api/client';
 
-const demoAccounts = [
-  { label: 'Admin', email: 'admin@apexsteel.in', password: 'Password@123' },
-  { label: 'Manager', email: 'manager@apexsteel.in', password: 'Password@123' },
-  { label: 'Staff', email: 'staff@apexsteel.in', password: 'Password@123' },
-  { label: 'Delivery', email: 'driver@apexsteel.in', password: 'Password@123' },
-  { label: 'Customer', email: 'customer@builder.in', password: 'Password@123' },
-];
-
 export default function LoginPage() {
   const { login } = useAuth();
   const { showToast } = useToast();
@@ -111,27 +103,6 @@ export default function LoginPage() {
               <ArrowRight className="w-4 h-4" />
             </button>
           </form>
-
-          <div className="mt-6 pt-5 border-t border-slate-100">
-            <div className="text-[11px] font-semibold uppercase tracking-wider text-slate-400 mb-2">
-              Quick-Fill Seeded Accounts
-            </div>
-            <div className="flex flex-wrap gap-1.5">
-              {demoAccounts.map((acc) => (
-                <button
-                  key={acc.label}
-                  type="button"
-                  onClick={() => {
-                    setEmail(acc.email);
-                    setPassword(acc.password);
-                  }}
-                  className="px-2.5 py-1 text-xs font-medium rounded-lg bg-slate-100 hover:bg-blue-50 hover:text-blue-700 text-slate-700 transition-colors"
-                >
-                  {acc.label}
-                </button>
-              ))}
-            </div>
-          </div>
 
           <div className="mt-6 text-center text-sm text-slate-500">
             New customer?{' '}
