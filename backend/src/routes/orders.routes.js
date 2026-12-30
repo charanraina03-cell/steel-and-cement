@@ -6,6 +6,7 @@ const { ok, created } = require('../utils/response');
 const { calculateLineTax, round2, generateDocNumber } = require('../utils/gst');
 const { applyStockChange } = require('../services/inventory.service');
 const { createNotification } = require('../services/notification.service');
+const { sendConfirmationEmail } = require('../services/email.service');
 
 const router = express.Router();
 router.use(authenticate, requirePermission('orders.view'));
@@ -194,10 +195,24 @@ router.post(
       }
 
       const [createdRows] = await conn.query('SELECT * FROM sales_orders WHERE id = ?', [ins.insertId]);
-      return createdRows[0];
+      return { order: createdRows[0], customer: cRows[0] };
     });
 
-    created(res, order, 'Sales order created and stock reserved');
+    if (order.customer?.email) {
+      sendConfirmationEmail({
+        to: order.customer.email,
+        subject: `Order ${order.order.order_number} Confirmed — Apex Steel & Cement`,
+        heading: `Order ${order.order.order_number} ${order.order.status === 'confirmed' ? 'Confirmed' : 'Created'}`,
+        bodyText: `Hello ${order.customer.name}, your sales order has been ${order.order.status}.`,
+        details: [
+          ['Order Number', order.order.order_number],
+          ['Status', order.order.status.toUpperCase()],
+          ['Grand Total', `₹${Number(order.order.grand_total).toLocaleString('en-IN')}`],
+        ],
+      });
+    }
+
+    created(res, order.order, 'Sales order created and stock reserved');
   })
 );
 
@@ -281,7 +296,7 @@ router.patch(
         referenceId: order.id,
       });
 
-      const [custUsers] = await conn.query('SELECT user_id FROM customers WHERE id = ?', [order.customer_id]);
+      const [custUsers] = await conn.query('SELECT user_id, email, name FROM customers WHERE id = ?', [order.customer_id]);
       if (custUsers[0]?.user_id) {
         await createNotification(conn, {
           userId: custUsers[0].user_id,
@@ -295,10 +310,25 @@ router.patch(
       }
 
       const [resRows] = await conn.query('SELECT * FROM sales_orders WHERE id = ?', [order.id]);
-      return resRows[0];
+      return { order: resRows[0], customer: custUsers[0] || null };
     });
 
-    ok(res, updated, `Order status updated to ${status}`);
+    if (updated.customer?.email) {
+      const label = status.charAt(0).toUpperCase() + status.slice(1);
+      sendConfirmationEmail({
+        to: updated.customer.email,
+        subject: `Order ${updated.order.order_number} ${label} — Apex Steel & Cement`,
+        heading: `Order ${updated.order.order_number} ${label}`,
+        bodyText: `Hello ${updated.customer.name}, your order status has been updated to ${status}.`,
+        details: [
+          ['Order Number', updated.order.order_number],
+          ['Status', status.toUpperCase()],
+          ['Grand Total', `₹${Number(updated.order.grand_total).toLocaleString('en-IN')}`],
+        ],
+      });
+    }
+
+    ok(res, updated.order, `Order status updated to ${status}`);
   })
 );
 

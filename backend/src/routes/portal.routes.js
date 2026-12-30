@@ -6,6 +6,7 @@ const { ok, created } = require('../utils/response');
 const { calculateLineTax, round2, generateDocNumber } = require('../utils/gst');
 const { applyStockChange } = require('../services/inventory.service');
 const { createNotification } = require('../services/notification.service');
+const { sendConfirmationEmail } = require('../services/email.service');
 
 const router = express.Router();
 
@@ -238,6 +239,20 @@ router.post(
       const [rows] = await conn.query('SELECT * FROM sales_orders WHERE id = ?', [ins.insertId]);
       return rows[0];
     });
+
+    if (customer.email) {
+      sendConfirmationEmail({
+        to: customer.email,
+        subject: `Order Placed (${order.order_number}) — Apex Steel & Cement`,
+        heading: `Order ${order.order_number} Received`,
+        bodyText: `Hello ${customer.name}, thank you for your order. Stock has been reserved and our team will confirm dispatch shortly.`,
+        details: [
+          ['Order Number', order.order_number],
+          ['Status', 'PENDING CONFIRMATION'],
+          ['Grand Total', `₹${Number(order.grand_total).toLocaleString('en-IN')}`],
+        ],
+      });
+    }
 
     created(res, order, 'Order placed successfully');
   })

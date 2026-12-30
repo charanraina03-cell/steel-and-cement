@@ -5,6 +5,7 @@ const { asyncHandler, AppError } = require('../middleware/errorHandler');
 const { ok, created } = require('../utils/response');
 const { round2, generateDocNumber } = require('../utils/gst');
 const { createNotification } = require('../services/notification.service');
+const { sendConfirmationEmail } = require('../services/email.service');
 
 const router = express.Router();
 router.use(authenticate, requirePermission('payments.view'));
@@ -202,6 +203,8 @@ router.patch(
 
       const amt = round2(pay.amount);
 
+      let customerEmail = null;
+      let customerName = null;
       if (pay.party_type === 'customer') {
         if (pay.invoice_id) {
           const [invRows] = await conn.query('SELECT * FROM invoices WHERE id = ? FOR UPDATE', [pay.invoice_id]);
@@ -221,7 +224,9 @@ router.patch(
             'UPDATE customers SET outstanding_balance = GREATEST(outstanding_balance - ?, 0) WHERE id = ?',
             [amt, pay.customer_id]
           );
-          const [custUsers] = await conn.query('SELECT user_id FROM customers WHERE id = ?', [pay.customer_id]);
+          const [custUsers] = await conn.query('SELECT user_id, email, name FROM customers WHERE id = ?', [pay.customer_id]);
+          customerEmail = custUsers[0]?.email || null;
+          customerName = custUsers[0]?.name || null;
           if (custUsers[0]?.user_id) {
             await createNotification(conn, {
               userId: custUsers[0].user_id,
@@ -258,10 +263,24 @@ router.patch(
 
       await conn.query("UPDATE payments SET status = 'verified' WHERE id = ?", [pay.id]);
       const [resRows] = await conn.query('SELECT * FROM payments WHERE id = ?', [pay.id]);
-      return resRows[0];
+      return { payment: resRows[0], customerEmail, customerName };
     });
 
-    ok(res, updated, 'Payment verified and confirmed');
+    if (updated.customerEmail) {
+      sendConfirmationEmail({
+        to: updated.customerEmail,
+        subject: `Payment Confirmed (${updated.payment.receipt_number}) — Apex Steel & Cement`,
+        heading: `Payment Confirmed (${updated.payment.receipt_number})`,
+        bodyText: `Hello ${updated.customerName || 'Customer'}, your payment has been verified and applied to your account.`,
+        details: [
+          ['Receipt Number', updated.payment.receipt_number],
+          ['Amount', `₹${Number(updated.payment.amount).toLocaleString('en-IN')}`],
+          ['Mode', String(updated.payment.payment_mode).toUpperCase()],
+        ],
+      });
+    }
+
+    ok(res, updated.payment, 'Payment verified and confirmed');
   })
 );
 
