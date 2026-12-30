@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { NavLink, Outlet, useNavigate } from 'react-router-dom';
 import {
   HardHat,
@@ -12,15 +12,38 @@ import {
   Menu,
   X,
   Home,
+  Bell,
 } from 'lucide-react';
 import { useAuth } from '../../context/AuthContext';
 import { useCart } from '../../context/CartContext';
+import api from '../../api/client';
 
 export default function PortalLayout() {
   const { user, logout } = useAuth();
   const { count } = useCart();
   const navigate = useNavigate();
   const [mobileOpen, setMobileOpen] = useState(false);
+  const [notifOpen, setNotifOpen] = useState(false);
+  const [notifications, setNotifications] = useState([]);
+  const [unreadCount, setUnreadCount] = useState(0);
+
+  const loadNotifications = () => {
+    if (!user) return;
+    api
+      .get('/notifications')
+      .then((res) => {
+        setNotifications(res.data.data?.items || []);
+        setUnreadCount(res.data.data?.unreadCount || 0);
+      })
+      .catch(() => {});
+  };
+
+  useEffect(() => {
+    loadNotifications();
+    if (!user) return;
+    const timer = setInterval(loadNotifications, 30000);
+    return () => clearInterval(timer);
+  }, [user?.id]);
 
   const navItems = [
     { to: '/portal', label: 'Home', icon: Home, end: true },
@@ -95,6 +118,59 @@ export default function PortalLayout() {
 
             {user ? (
               <div className="flex items-center gap-2">
+                <div className="relative">
+                  <button
+                    onClick={() => setNotifOpen((o) => !o)}
+                    className="relative p-2 rounded-xl bg-white/10 hover:bg-white/15 text-slate-200 transition-colors"
+                    title="Order & Payment Confirmations"
+                  >
+                    <Bell className="w-4 h-4" />
+                    {unreadCount > 0 && (
+                      <span className="absolute -top-1 -right-1 min-w-4 h-4 px-1 rounded-full bg-rose-500 text-white text-[10px] font-bold flex items-center justify-center">
+                        {unreadCount}
+                      </span>
+                    )}
+                  </button>
+                  {notifOpen && (
+                    <div className="absolute right-0 mt-2 w-80 bg-white text-slate-900 border border-slate-200 rounded-2xl shadow-xl z-50 p-3">
+                      <div className="flex items-center justify-between pb-2 border-b border-slate-100">
+                        <span className="text-xs font-bold text-slate-800">Confirmations &amp; Updates</span>
+                        {unreadCount > 0 && (
+                          <button
+                            onClick={() => api.post('/notifications/read-all').then(loadNotifications).catch(() => {})}
+                            className="text-[11px] font-semibold text-blue-600 hover:underline"
+                          >
+                            Mark all read
+                          </button>
+                        )}
+                      </div>
+                      <div className="max-h-64 overflow-y-auto divide-y divide-slate-100 mt-1">
+                        {notifications.length === 0 ? (
+                          <div className="py-4 text-center text-xs text-slate-400">No notifications yet</div>
+                        ) : (
+                          notifications.slice(0, 8).map((n) => (
+                            <button
+                              key={n.id}
+                              onClick={() => {
+                                if (!n.is_read) api.patch(`/notifications/${n.id}/read`).then(loadNotifications).catch(() => {});
+                                setNotifOpen(false);
+                                if (n.reference_type === 'payment') navigate('/portal/payments');
+                                else if (n.reference_type === 'sales_order') navigate('/portal/orders');
+                              }}
+                              className={`w-full text-left py-2 px-1.5 rounded-lg hover:bg-slate-50 ${!n.is_read ? 'bg-blue-50/60' : ''}`}
+                            >
+                              <div className="flex items-center justify-between gap-2">
+                                <span className="text-xs font-semibold text-slate-900 truncate">{n.title}</span>
+                                {!n.is_read && <span className="w-2 h-2 rounded-full bg-blue-600 shrink-0" />}
+                              </div>
+                              <p className="text-[11px] text-slate-500 mt-0.5">{n.message}</p>
+                            </button>
+                          ))
+                        )}
+                      </div>
+                    </div>
+                  )}
+                </div>
                 {user.role !== 'customer' && (
                   <NavLink
                     to="/admin/dashboard"

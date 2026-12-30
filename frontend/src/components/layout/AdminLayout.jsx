@@ -115,9 +115,21 @@ export default function AdminLayout() {
   const [searchOpen, setSearchOpen] = useState(false);
   const searchRef = useRef(null);
 
-  // Low stock alerts bell state
+  // Low stock alerts + confirmation notifications bell state
   const [alerts, setAlerts] = useState([]);
+  const [notifications, setNotifications] = useState([]);
+  const [unreadCount, setUnreadCount] = useState(0);
   const [alertsOpen, setAlertsOpen] = useState(false);
+
+  const loadNotifications = () => {
+    api
+      .get('/notifications')
+      .then((res) => {
+        setNotifications(res.data.data?.items || []);
+        setUnreadCount(res.data.data?.unreadCount || 0);
+      })
+      .catch(() => {});
+  };
 
   useEffect(() => {
     if (hasPermission('inventory.view')) {
@@ -126,6 +138,9 @@ export default function AdminLayout() {
         .then((res) => setAlerts(res.data.data?.items || []))
         .catch(() => {});
     }
+    loadNotifications();
+    const timer = setInterval(loadNotifications, 30000);
+    return () => clearInterval(timer);
   }, [user?.id]);
 
   useEffect(() => {
@@ -381,45 +396,90 @@ export default function AdminLayout() {
           </div>
 
           <div className="flex items-center gap-3">
-            {/* Low Stock Bell */}
+            {/* Notifications & Low Stock Bell */}
             <div className="relative">
               <button
                 onClick={() => setAlertsOpen((o) => !o)}
                 className="relative p-2 rounded-xl bg-slate-50 border border-slate-200 text-slate-600 hover:bg-blue-50 hover:text-blue-700 transition-colors"
-                title="Low Stock Alerts"
+                title="Notifications & Alerts"
               >
                 <Bell className="w-4 h-4" />
-                {alerts.length > 0 && (
-                  <span className="absolute -top-1 -right-1 w-4 h-4 rounded-full bg-rose-600 text-white text-[10px] font-bold flex items-center justify-center">
-                    {alerts.length}
+                {(unreadCount + alerts.length) > 0 && (
+                  <span className="absolute -top-1 -right-1 min-w-4 h-4 px-1 rounded-full bg-rose-600 text-white text-[10px] font-bold flex items-center justify-center">
+                    {unreadCount + alerts.length}
                   </span>
                 )}
               </button>
               {alertsOpen && (
-                <div className="absolute right-0 mt-2 w-80 bg-white border border-slate-200 rounded-2xl shadow-xl z-50 p-3">
-                  <div className="flex items-center justify-between pb-2 border-b border-slate-100">
-                    <span className="text-xs font-bold text-slate-800 flex items-center gap-1.5">
-                      <AlertTriangle className="w-3.5 h-3.5 text-amber-500" />
-                      Low Stock Notifications
-                    </span>
-                    <button onClick={() => { setAlertsOpen(false); navigate('/admin/inventory'); }} className="text-[11px] font-semibold text-blue-600 hover:underline">
-                      View All
-                    </button>
+                <div className="absolute right-0 mt-2 w-80 sm:w-96 bg-white border border-slate-200 rounded-2xl shadow-xl z-50 p-3 space-y-3">
+                  <div>
+                    <div className="flex items-center justify-between pb-2 border-b border-slate-100">
+                      <span className="text-xs font-bold text-slate-800 flex items-center gap-1.5">
+                        <Bell className="w-3.5 h-3.5 text-blue-600" />
+                        Order &amp; Payment Notifications
+                      </span>
+                      {unreadCount > 0 && (
+                        <button
+                          onClick={() => {
+                            api.post('/notifications/read-all').then(loadNotifications).catch(() => {});
+                          }}
+                          className="text-[11px] font-semibold text-blue-600 hover:underline"
+                        >
+                          Mark all read
+                        </button>
+                      )}
+                    </div>
+                    <div className="max-h-48 overflow-y-auto divide-y divide-slate-100 mt-1">
+                      {notifications.length === 0 ? (
+                        <div className="py-3 text-center text-xs text-slate-400">No recent notifications</div>
+                      ) : (
+                        notifications.slice(0, 6).map((n) => (
+                          <button
+                            key={n.id}
+                            onClick={() => {
+                              if (!n.is_read) api.patch(`/notifications/${n.id}/read`).then(loadNotifications).catch(() => {});
+                              setAlertsOpen(false);
+                              if (n.reference_type === 'payment') navigate('/admin/payments');
+                              else if (n.reference_type === 'sales_order') navigate('/admin/orders');
+                            }}
+                            className={`w-full text-left py-2 px-1.5 rounded-lg hover:bg-slate-50 transition-colors ${!n.is_read ? 'bg-blue-50/50' : ''}`}
+                          >
+                            <div className="flex items-center justify-between gap-2">
+                              <span className="text-xs font-semibold text-slate-900 truncate">{n.title}</span>
+                              {!n.is_read && <span className="w-2 h-2 rounded-full bg-blue-600 shrink-0" />}
+                            </div>
+                            <p className="text-[11px] text-slate-500 mt-0.5 line-clamp-2">{n.message}</p>
+                          </button>
+                        ))
+                      )}
+                    </div>
                   </div>
-                  <div className="max-h-64 overflow-y-auto divide-y divide-slate-100 mt-1">
-                    {alerts.length === 0 ? (
-                      <div className="py-4 text-center text-xs text-slate-500">All products are above minimum stock</div>
-                    ) : (
-                      alerts.slice(0, 6).map((item) => (
-                        <div key={item.id} className="py-2 flex items-center justify-between text-xs">
-                          <div className="truncate pr-2">
-                            <div className="font-medium text-slate-800 truncate">{item.name}</div>
-                            <div className="text-[11px] text-slate-400">Min: {item.min_stock_level} {item.unit}</div>
+
+                  <div>
+                    <div className="flex items-center justify-between pb-2 border-b border-slate-100">
+                      <span className="text-xs font-bold text-slate-800 flex items-center gap-1.5">
+                        <AlertTriangle className="w-3.5 h-3.5 text-amber-500" />
+                        Low Stock Alerts
+                      </span>
+                      <button onClick={() => { setAlertsOpen(false); navigate('/admin/inventory'); }} className="text-[11px] font-semibold text-blue-600 hover:underline">
+                        View All
+                      </button>
+                    </div>
+                    <div className="max-h-40 overflow-y-auto divide-y divide-slate-100 mt-1">
+                      {alerts.length === 0 ? (
+                        <div className="py-3 text-center text-xs text-slate-400">All products are above minimum stock</div>
+                      ) : (
+                        alerts.slice(0, 4).map((item) => (
+                          <div key={item.id} className="py-2 flex items-center justify-between text-xs">
+                            <div className="truncate pr-2">
+                              <div className="font-medium text-slate-800 truncate">{item.name}</div>
+                              <div className="text-[11px] text-slate-400">Min: {item.min_stock_level} {item.unit}</div>
+                            </div>
+                            <span className="font-bold text-rose-600 shrink-0">{item.available_stock} {item.unit}</span>
                           </div>
-                          <span className="font-bold text-rose-600 shrink-0">{item.available_stock} {item.unit}</span>
-                        </div>
-                      ))
-                    )}
+                        ))
+                      )}
+                    </div>
                   </div>
                 </div>
               )}

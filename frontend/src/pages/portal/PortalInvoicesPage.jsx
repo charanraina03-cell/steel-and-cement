@@ -1,5 +1,5 @@
-import { useEffect, useState } from 'react';
-import { Eye, Printer } from 'lucide-react';
+import { useCallback, useEffect, useState } from 'react';
+import { Eye, Printer, CreditCard } from 'lucide-react';
 import api, { getErrorMessage } from '../../api/client';
 import { formatCurrency, formatDate } from '../../utils/format';
 import Badge from '../../components/ui/Badge';
@@ -12,15 +12,47 @@ export default function PortalInvoicesPage() {
   const { showToast } = useToast();
   const [invoices, setInvoices] = useState([]);
   const [selected, setSelected] = useState(null);
+  const [payInvoice, setPayInvoice] = useState(null);
+  const [payForm, setPayForm] = useState({ amount: '', payment_mode: 'upi', reference_number: '', notes: '' });
+  const [paying, setPaying] = useState(false);
   const [loading, setLoading] = useState(true);
 
-  useEffect(() => {
+  const load = useCallback(() => {
+    setLoading(true);
     api
       .get('/portal/invoices')
       .then((res) => setInvoices(res.data.data))
       .catch((err) => showToast(getErrorMessage(err, 'Failed to load invoices'), 'error'))
       .finally(() => setLoading(false));
   }, [showToast]);
+
+  useEffect(() => {
+    load();
+  }, [load]);
+
+  const openPayModal = (inv) => {
+    const balance = Math.max(0, Number(inv.grand_total) - Number(inv.paid_amount));
+    setPayInvoice(inv);
+    setPayForm({ amount: balance.toFixed(2), payment_mode: 'upi', reference_number: '', notes: '' });
+  };
+
+  const handlePaySubmit = async (e) => {
+    e.preventDefault();
+    setPaying(true);
+    try {
+      await api.post('/portal/payments', {
+        invoice_id: payInvoice.id,
+        ...payForm,
+      });
+      showToast('Payment submitted! You will receive a confirmation notification once verified.');
+      setPayInvoice(null);
+      load();
+    } catch (err) {
+      showToast(getErrorMessage(err, 'Payment submission failed'), 'error');
+    } finally {
+      setPaying(false);
+    }
+  };
 
   const openInvoice = async (id) => {
     try {
@@ -59,7 +91,12 @@ export default function PortalInvoicesPage() {
                 <td className="p-3.5 text-right font-semibold">{formatCurrency(inv.grand_total)}</td>
                 <td className="p-3.5 text-right text-emerald-700">{formatCurrency(inv.paid_amount)}</td>
                 <td className="p-3.5 text-center"><Badge status={inv.payment_status} /></td>
-                <td className="p-3.5 text-right">
+                <td className="p-3.5 text-right space-x-1.5">
+                  {inv.payment_status !== 'paid' && (
+                    <button onClick={() => openPayModal(inv)} className="inline-flex items-center gap-1 px-2.5 py-1 text-xs font-semibold bg-emerald-50 text-emerald-700 hover:bg-emerald-100 rounded-lg border border-emerald-200">
+                      <CreditCard className="w-3.5 h-3.5" /> Pay Now
+                    </button>
+                  )}
                   <button onClick={() => openInvoice(inv.id)} className="inline-flex items-center gap-1 px-2.5 py-1 text-xs font-medium bg-blue-50 text-blue-700 rounded-lg">
                     <Eye className="w-3.5 h-3.5" /> View
                   </button>
@@ -115,6 +152,43 @@ export default function PortalInvoicesPage() {
               </div>
             </div>
           </div>
+        )}
+      </Modal>
+      <Modal open={Boolean(payInvoice)} onClose={() => setPayInvoice(null)} title={`Pay Invoice ${payInvoice?.invoice_number || ''}`} maxWidth="max-w-md">
+        {payInvoice && (
+          <form onSubmit={handlePaySubmit} className="space-y-4">
+            <div className="bg-slate-50 rounded-xl p-3 text-xs flex justify-between">
+              <span className="text-slate-500">Remaining Balance</span>
+              <span className="font-bold text-slate-900">{formatCurrency(Number(payInvoice.grand_total) - Number(payInvoice.paid_amount))}</span>
+            </div>
+            <div>
+              <label className="block text-xs font-semibold text-slate-700 mb-1">Payment Amount (₹) *</label>
+              <input type="number" step="0.01" min="1" required value={payForm.amount} onChange={(e) => setPayForm({ ...payForm, amount: e.target.value })} className="w-full px-3 py-2 text-sm border border-slate-200 rounded-xl" />
+            </div>
+            <div>
+              <label className="block text-xs font-semibold text-slate-700 mb-1">Payment Mode *</label>
+              <select value={payForm.payment_mode} onChange={(e) => setPayForm({ ...payForm, payment_mode: e.target.value })} className="w-full px-3 py-2 text-sm border border-slate-200 rounded-xl bg-white">
+                <option value="upi">UPI</option>
+                <option value="bank_transfer">Bank Transfer (NEFT/RTGS/IMPS)</option>
+                <option value="card">Card</option>
+                <option value="cash">Cash</option>
+              </select>
+            </div>
+            <div>
+              <label className="block text-xs font-semibold text-slate-700 mb-1">UTR / Transaction Reference # *</label>
+              <input required value={payForm.reference_number} onChange={(e) => setPayForm({ ...payForm, reference_number: e.target.value })} placeholder="e.g. UPI-4192837465" className="w-full px-3 py-2 text-sm border border-slate-200 rounded-xl" />
+            </div>
+            <div>
+              <label className="block text-xs font-semibold text-slate-700 mb-1">Notes</label>
+              <input value={payForm.notes} onChange={(e) => setPayForm({ ...payForm, notes: e.target.value })} placeholder="Optional remarks" className="w-full px-3 py-2 text-sm border border-slate-200 rounded-xl" />
+            </div>
+            <div className="flex justify-end gap-2 pt-2">
+              <button type="button" onClick={() => setPayInvoice(null)} className="px-4 py-2 text-sm border border-slate-200 rounded-xl">Cancel</button>
+              <button type="submit" disabled={paying} className="px-5 py-2 text-sm font-semibold bg-navy-900 text-white rounded-xl">
+                {paying ? 'Submitting...' : 'Submit Payment'}
+              </button>
+            </div>
+          </form>
         )}
       </Modal>
     </div>

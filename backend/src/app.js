@@ -28,6 +28,7 @@ const returnsRoutes = require('./routes/returns.routes');
 const searchRoutes = require('./routes/search.routes');
 const auditRoutes = require('./routes/audit.routes');
 const backupRoutes = require('./routes/backup.routes');
+const notificationsRoutes = require('./routes/notifications.routes');
 
 const app = express();
 
@@ -94,6 +95,7 @@ app.use('/api/returns', returnsRoutes);
 app.use('/api/search', searchRoutes);
 app.use('/api/audit-logs', auditRoutes);
 app.use('/api/backup', backupRoutes);
+app.use('/api/notifications', notificationsRoutes);
 
 const frontendDist = path.join(__dirname, '../../frontend/dist');
 if (fs.existsSync(frontendDist)) {

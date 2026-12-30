@@ -4,6 +4,7 @@ const { authenticate, requirePermission } = require('../middleware/auth');
 const { asyncHandler, AppError } = require('../middleware/errorHandler');
 const { ok, created } = require('../utils/response');
 const { round2, generateDocNumber } = require('../utils/gst');
+const { createNotification } = require('../services/notification.service');
 
 const router = express.Router();
 router.use(authenticate, requirePermission('payments.view'));
@@ -186,6 +187,81 @@ router.post(
     });
 
     created(res, payment, 'Payment recorded successfully');
+  })
+);
+
+router.patch(
+  '/:id/verify',
+  requirePermission('payments.manage'),
+  asyncHandler(async (req, res) => {
+    const updated = await withTransaction(async (conn) => {
+      const [pRows] = await conn.query('SELECT * FROM payments WHERE id = ? FOR UPDATE', [req.params.id]);
+      const pay = pRows[0];
+      if (!pay) throw new AppError('Payment record not found', 404);
+      if (pay.status === 'verified') throw new AppError('Payment is already verified', 400);
+
+      const amt = round2(pay.amount);
+
+      if (pay.party_type === 'customer') {
+        if (pay.invoice_id) {
+          const [invRows] = await conn.query('SELECT * FROM invoices WHERE id = ? FOR UPDATE', [pay.invoice_id]);
+          const inv = invRows[0];
+          if (inv) {
+            const newPaid = round2(Number(inv.paid_amount) + amt);
+            const payStatus = newPaid >= Number(inv.grand_total) ? 'paid' : 'partial';
+            await conn.query('UPDATE invoices SET paid_amount = ?, payment_status = ? WHERE id = ?', [
+              newPaid,
+              payStatus,
+              inv.id,
+            ]);
+          }
+        }
+        if (pay.customer_id) {
+          await conn.query(
+            'UPDATE customers SET outstanding_balance = GREATEST(outstanding_balance - ?, 0) WHERE id = ?',
+            [amt, pay.customer_id]
+          );
+          const [custUsers] = await conn.query('SELECT user_id FROM customers WHERE id = ?', [pay.customer_id]);
+          if (custUsers[0]?.user_id) {
+            await createNotification(conn, {
+              userId: custUsers[0].user_id,
+              targetRole: 'customer',
+              type: 'payment_verified',
+              title: `Payment Confirmed (${pay.receipt_number})`,
+              message: `Your payment of ₹${amt.toLocaleString('en-IN')} has been verified and confirmed.`,
+              referenceType: 'payment',
+              referenceId: pay.id,
+            });
+          }
+        }
+      } else {
+        if (pay.purchase_id) {
+          const [purRows] = await conn.query('SELECT * FROM purchases WHERE id = ? FOR UPDATE', [pay.purchase_id]);
+          const pur = purRows[0];
+          if (pur) {
+            const newPaid = round2(Number(pur.paid_amount) + amt);
+            const payStatus = newPaid >= Number(pur.grand_total) ? 'paid' : 'partial';
+            await conn.query('UPDATE purchases SET paid_amount = ?, payment_status = ? WHERE id = ?', [
+              newPaid,
+              payStatus,
+              pur.id,
+            ]);
+          }
+        }
+        if (pay.supplier_id) {
+          await conn.query(
+            'UPDATE suppliers SET outstanding_balance = GREATEST(outstanding_balance - ?, 0) WHERE id = ?',
+            [amt, pay.supplier_id]
+          );
+        }
+      }
+
+      await conn.query("UPDATE payments SET status = 'verified' WHERE id = ?", [pay.id]);
+      const [resRows] = await conn.query('SELECT * FROM payments WHERE id = ?', [pay.id]);
+      return resRows[0];
+    });
+
+    ok(res, updated, 'Payment verified and confirmed');
   })
 );
 

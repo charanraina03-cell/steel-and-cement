@@ -5,6 +5,7 @@ const { asyncHandler, AppError } = require('../middleware/errorHandler');
 const { ok, created } = require('../utils/response');
 const { calculateLineTax, round2, generateDocNumber } = require('../utils/gst');
 const { applyStockChange } = require('../services/inventory.service');
+const { createNotification } = require('../services/notification.service');
 
 const router = express.Router();
 router.use(authenticate, requirePermission('orders.view'));
@@ -246,6 +247,20 @@ router.patch(
       }
 
       await conn.query('UPDATE sales_orders SET status = ? WHERE id = ?', [status, order.id]);
+
+      const [custUsers] = await conn.query('SELECT user_id FROM customers WHERE id = ?', [order.customer_id]);
+      if (custUsers[0]?.user_id) {
+        await createNotification(conn, {
+          userId: custUsers[0].user_id,
+          targetRole: 'customer',
+          type: 'order_status',
+          title: `Order ${order.order_number} ${status.charAt(0).toUpperCase() + status.slice(1)}`,
+          message: `Your order ${order.order_number} status has been updated to "${status}".`,
+          referenceType: 'sales_order',
+          referenceId: order.id,
+        });
+      }
+
       const [resRows] = await conn.query('SELECT * FROM sales_orders WHERE id = ?', [order.id]);
       return resRows[0];
     });

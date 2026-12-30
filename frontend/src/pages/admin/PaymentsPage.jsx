@@ -1,10 +1,11 @@
 import { useCallback, useEffect, useState } from 'react';
-import { Plus, Search } from 'lucide-react';
+import { Plus, Search, CheckCircle2 } from 'lucide-react';
 import api, { getErrorMessage } from '../../api/client';
 import { formatCurrency, formatDate } from '../../utils/format';
 import PageHeader from '../../components/ui/PageHeader';
 import Badge from '../../components/ui/Badge';
 import Modal from '../../components/ui/Modal';
+import ConfirmDialog from '../../components/ui/ConfirmDialog';
 import Spinner from '../../components/ui/Spinner';
 import { useToast } from '../../context/ToastContext';
 
@@ -30,6 +31,8 @@ export default function PaymentsPage() {
     notes: '',
   });
   const [saving, setSaving] = useState(false);
+  const [verifyTarget, setVerifyTarget] = useState(null);
+  const [verifying, setVerifying] = useState(false);
 
   const load = useCallback(async () => {
     setLoading(true);
@@ -67,6 +70,21 @@ export default function PaymentsPage() {
       showToast(getErrorMessage(err, 'Failed to record payment'), 'error');
     } finally {
       setSaving(false);
+    }
+  };
+
+  const handleVerify = async () => {
+    if (!verifyTarget) return;
+    setVerifying(true);
+    try {
+      await api.patch(`/payments/${verifyTarget.id}/verify`);
+      showToast(`Payment ${verifyTarget.receipt_number} confirmed & customer notified!`);
+      setVerifyTarget(null);
+      load();
+    } catch (err) {
+      showToast(getErrorMessage(err, 'Verification failed'), 'error');
+    } finally {
+      setVerifying(false);
     }
   };
 
@@ -133,6 +151,7 @@ export default function PaymentsPage() {
                   <th className="text-left px-4 py-3 font-semibold">Date</th>
                   <th className="text-right px-4 py-3 font-semibold">Amount</th>
                   <th className="text-center px-4 py-3 font-semibold">Status</th>
+                  <th className="text-right px-4 py-3 font-semibold">Action</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-slate-100">
@@ -155,6 +174,19 @@ export default function PaymentsPage() {
                       </span>
                     </td>
                     <td className="px-4 py-3 text-center"><Badge status={p.status} /></td>
+                    <td className="px-4 py-3 text-right">
+                      {p.status === 'pending' ? (
+                        <button
+                          onClick={() => setVerifyTarget(p)}
+                          className="inline-flex items-center gap-1 px-2.5 py-1 text-xs font-semibold bg-emerald-50 text-emerald-700 hover:bg-emerald-100 rounded-lg border border-emerald-200"
+                        >
+                          <CheckCircle2 className="w-3.5 h-3.5" />
+                          Confirm
+                        </button>
+                      ) : (
+                        <span className="text-xs text-slate-400">—</span>
+                      )}
+                    </td>
                   </tr>
                 ))}
               </tbody>
@@ -235,6 +267,16 @@ export default function PaymentsPage() {
           </div>
         </form>
       </Modal>
+      <ConfirmDialog
+        open={Boolean(verifyTarget)}
+        onClose={() => setVerifyTarget(null)}
+        onConfirm={handleVerify}
+        loading={verifying}
+        danger={false}
+        title="Confirm & Verify Payment"
+        message={`Verify payment ${verifyTarget?.receipt_number} of ${formatCurrency(verifyTarget?.amount)} from ${verifyTarget?.party_name}? This will update invoice balance and notify the customer.`}
+        confirmText="Confirm Payment"
+      />
     </div>
   );
 }

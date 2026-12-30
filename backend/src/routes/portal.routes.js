@@ -5,6 +5,7 @@ const { asyncHandler, AppError } = require('../middleware/errorHandler');
 const { ok, created } = require('../utils/response');
 const { calculateLineTax, round2, generateDocNumber } = require('../utils/gst');
 const { applyStockChange } = require('../services/inventory.service');
+const { createNotification } = require('../services/notification.service');
 
 const router = express.Router();
 
@@ -214,6 +215,26 @@ router.post(
         [ins.insertId, `TRK-${ins.insertId}${Math.floor(100 + Math.random() * 900)}`]
       );
 
+      await createNotification(conn, {
+        userId: null,
+        targetRole: 'staff',
+        type: 'order_placed',
+        title: `New Portal Order ${orderNumber}`,
+        message: `${customer.company_name || customer.name} placed an order for ₹${grandTotal.toLocaleString('en-IN')}.`,
+        referenceType: 'sales_order',
+        referenceId: ins.insertId,
+      });
+
+      await createNotification(conn, {
+        userId: req.user.id,
+        targetRole: 'customer',
+        type: 'order_placed',
+        title: `Order Placed (${orderNumber})`,
+        message: `Your order ${orderNumber} for ₹${grandTotal.toLocaleString('en-IN')} has been received and stock is reserved.`,
+        referenceType: 'sales_order',
+        referenceId: ins.insertId,
+      });
+
       const [rows] = await conn.query('SELECT * FROM sales_orders WHERE id = ?', [ins.insertId]);
       return rows[0];
     });
@@ -310,6 +331,87 @@ router.get(
       [customer.id]
     );
     ok(res, rows);
+  })
+);
+
+router.post(
+  '/payments',
+  asyncHandler(async (req, res) => {
+    const customer = await getCustomerForUser(req.user.id);
+    const { invoice_id, amount, payment_mode = 'upi', reference_number, notes } = req.body;
+
+    const amt = round2(amount);
+    if (!invoice_id) throw new AppError('invoice_id is required', 400);
+    if (!Number.isFinite(amt) || amt <= 0) throw new AppError('Amount must be greater than zero', 400);
+    if (!['upi', 'bank_transfer', 'card', 'cash'].includes(payment_mode)) {
+      throw new AppError('Invalid payment mode', 400);
+    }
+    if (!reference_number || !String(reference_number).trim()) {
+      throw new AppError('Transaction / UTR reference number is required for verification', 400);
+    }
+
+    const payment = await withTransaction(async (conn) => {
+      const [invRows] = await conn.query(
+        'SELECT * FROM invoices WHERE id = ? AND customer_id = ? FOR UPDATE',
+        [invoice_id, customer.id]
+      );
+      const inv = invRows[0];
+      if (!inv) throw new AppError('Invoice not found', 404);
+
+      const remaining = round2(Number(inv.grand_total) - Number(inv.paid_amount));
+      if (amt > remaining) {
+        throw new AppError(`Payment exceeds remaining invoice balance (${remaining})`, 400);
+      }
+
+      const [sRows] = await conn.query('SELECT receipt_prefix FROM settings WHERE id = 1');
+      const prefix = sRows[0]?.receipt_prefix || 'RCPT';
+      const pDate = new Date().toISOString().slice(0, 10);
+
+      const [ins] = await conn.query(
+        `INSERT INTO payments
+         (receipt_number, party_type, customer_id, invoice_id, amount, payment_mode, reference_number, status, payment_date, notes, recorded_by)
+         VALUES (?, 'customer', ?, ?, ?, ?, ?, 'pending', ?, ?, ?)`,
+        [
+          `TMP-${Date.now()}`,
+          customer.id,
+          inv.id,
+          amt,
+          payment_mode,
+          String(reference_number).trim(),
+          pDate,
+          notes || null,
+          req.user.id,
+        ]
+      );
+
+      const receiptNumber = generateDocNumber(prefix, ins.insertId);
+      await conn.query('UPDATE payments SET receipt_number = ? WHERE id = ?', [receiptNumber, ins.insertId]);
+
+      await createNotification(conn, {
+        userId: null,
+        targetRole: 'staff',
+        type: 'payment_submitted',
+        title: `Payment Pending Confirmation (${receiptNumber})`,
+        message: `${customer.company_name || customer.name} submitted ₹${amt.toLocaleString('en-IN')} (${payment_mode.toUpperCase()} Ref: ${String(reference_number).trim()}) for ${inv.invoice_number}.`,
+        referenceType: 'payment',
+        referenceId: ins.insertId,
+      });
+
+      await createNotification(conn, {
+        userId: req.user.id,
+        targetRole: 'customer',
+        type: 'payment_submitted',
+        title: `Payment Submitted (${receiptNumber})`,
+        message: `Your payment of ₹${amt.toLocaleString('en-IN')} for ${inv.invoice_number} is pending admin confirmation.`,
+        referenceType: 'payment',
+        referenceId: ins.insertId,
+      });
+
+      const [rows] = await conn.query('SELECT * FROM payments WHERE id = ?', [ins.insertId]);
+      return rows[0];
+    });
+
+    created(res, payment, 'Payment submitted for confirmation');
   })
 );
 
